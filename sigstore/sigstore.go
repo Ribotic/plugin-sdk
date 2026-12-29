@@ -61,7 +61,8 @@ func FetchRoot(ctx context.Context) ([]byte, error) {
 type Workflow struct {
 	// Root holds the public keys of Sigstore: EmbeddedRoot, or from FetchRoot.
 	Root []byte
-	// Repository holds the source of the plugin: OWNER/NAME.
+	// Repository holds the source of the plugin: OWNER/NAME. Capitals do not count in
+	// it, as on GitHub, which writes them in a certificate the way the owner did.
 	Repository string
 	// Signer is the reusable workflow: OWNER/NAME/.github/workflows/FILE. It must
 	// be used by a tag that is a version.
@@ -77,8 +78,11 @@ func (Workflow) SignatureFile() string { return SignatureFile }
 
 // Verify implements trust.Publisher. It uses no network.
 func (w Workflow) Verify(data, signature []byte) (string, error) {
-	signer := regexp.MustCompile("^" + regexp.QuoteMeta(github+w.Signer+"@"+tags) + `[0-9]+\.[0-9]+\.[0-9]+$`)
-	ref, err := w.check(sha256.Sum256(data), manifest.File, signature, signer)
+	signed, err := signer(w.Signer, regexp.QuoteMeta(tags)+`[0-9]+\.[0-9]+\.[0-9]+`)
+	if err != nil {
+		return "", err
+	}
+	ref, err := w.check(sha256.Sum256(data), manifest.File, signature, signed)
 	if err != nil {
 		return "", err
 	}
@@ -87,6 +91,17 @@ func (w Workflow) Verify(data, signature []byte) (string, error) {
 		return "", fmt.Errorf("it is signed for %q, which is no tag with a version", ref)
 	}
 	return version, nil
+}
+
+// signer matches the name of a workflow in a certificate, at a git ref that is a pattern.
+// GitHub does not look at capitals in a repository, but it does in the path of a file.
+func signer(workflow, ref string) (*regexp.Regexp, error) {
+	parts := strings.SplitN(workflow, "/", 3)
+	if len(parts) != 3 {
+		return nil, fmt.Errorf("signer %q: want OWNER/NAME/.github/workflows/FILE", workflow)
+	}
+	return regexp.Compile("^" + regexp.QuoteMeta(github) + "(?i:" + regexp.QuoteMeta(parts[0]+"/"+parts[1]) + ")" +
+		regexp.QuoteMeta("/"+parts[2]+"@") + "(?:" + ref + ")$")
 }
 
 // check verifies the bundle for a file, by its digest and name, and returns the git ref
@@ -116,17 +131,17 @@ func (w Workflow) check(sum [sha256.Size]byte, name string, signature []byte, si
 	if err != nil {
 		return "", err
 	}
-	// Anyone can call the reusable workflow, so the repository is what counts.
-	id, err := verify.NewCertificateIdentity(san, iss, certificate.Extensions{
-		SourceRepositoryURI: github + w.Repository,
-		RunnerEnvironment:   "github-hosted",
-	})
+	id, err := verify.NewCertificateIdentity(san, iss, certificate.Extensions{RunnerEnvironment: "github-hosted"})
 	if err != nil {
 		return "", err
 	}
 	result, err := verifier.Verify(&b, verify.NewPolicy(verify.WithArtifactDigest("sha256", sum[:]), verify.WithCertificateIdentity(id)))
 	if err != nil {
 		return "", err
+	}
+	// Anyone can call the reusable workflow, so the repository is what counts.
+	if source := result.Signature.Certificate.SourceRepositoryURI; !strings.EqualFold(source, github+w.Repository) {
+		return "", fmt.Errorf("it is signed for the repository %s, not %s", source, github+w.Repository)
 	}
 	if result.Statement == nil || result.Statement.GetPredicateType() != provenance {
 		return "", errors.New("the bundle is no SLSA provenance")
