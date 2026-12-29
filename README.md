@@ -66,6 +66,10 @@ job that signs does not run the code of the plugin.
 Call the workflow by a tag `vX.Y.Z` of this repository. A release that was signed by a
 branch or a commit of it does not pass the check, because the tag is what `ribotic` knows.
 
+[`image.yml`](.github/workflows/image.yml) publishes the container image of `ribotic`
+itself. It downloads the release, checks it, and copies the programs into
+[a base without a shell](image/Dockerfile).
+
 `ribotic` takes such a release only for the plugins of Ribotic. For any other plugin it
 takes a key.
 

@@ -2,6 +2,8 @@ module github.com/ribotic/plugin-sdk
 
 go 1.27.3
 
+toolchain go1.27.5
+
 require (
 	github.com/sigstore/sigstore-go v1.4.2
 	golang.org/x/mod v0.44.0

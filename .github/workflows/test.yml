@@ -67,3 +67,9 @@ jobs:
           "$RUNNER_TEMP/ribotic-plugin" keygen --out "$RUNNER_TEMP/test.key"
           "$RUNNER_TEMP/ribotic-plugin" sign --key "$RUNNER_TEMP/test.key" dist
           "$RUNNER_TEMP/ribotic-plugin" verify --key "$RUNNER_TEMP/test.key.pub" dist
+      - name: Build the image, with the example in the place of ribotic
+        run: |
+          mkdir programs
+          for arch in amd64 arm64; do cp "dist/ribotic-hello-linux-$arch" "programs/ribotic-linux-$arch"; done
+          sh image/build.sh programs --platform linux/amd64 --load --tag test
+          test "$(docker run --rm --read-only --cap-drop ALL test say World)" = "hello World"

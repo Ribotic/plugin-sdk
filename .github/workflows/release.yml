@@ -5,7 +5,7 @@
 #   jobs:
 #     release:
 #       permissions: {contents: write, id-token: write, attestations: write}
-#       uses: ribotic/plugin-sdk/.github/workflows/release.yml@v0.1.0
+#       uses: Ribotic/plugin-sdk/.github/workflows/release.yml@v0.1.0
 #       with: {build: sh build.sh}
 #
 # The job that runs the code of the plugin cannot sign, and the job that signs runs no
