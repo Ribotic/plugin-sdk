@@ -34,6 +34,9 @@ You need Go 1.27 for the tool that makes the manifest:
 
 3. Build it for each platform as `dist/ribotic-greet-OS-ARCH`, with `.exe` for windows.
    OS and ARCH are the names that Go uses, such as `linux` and `arm64`.
+   Go programs contain modules whose licenses ask for their text to go with the program.
+   `ribotic-plugin licenses --out licenses.txt .` collects them, and
+   [`example/hello`](example/hello/main.go) shows how the program can carry and print them.
 4. Make a key once. Keep `greet.key` secret, and give `greet.key.pub` to your users.
 
        ribotic-plugin keygen --out greet.key

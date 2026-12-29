@@ -42,6 +42,8 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
       - run: go mod tidy -diff
+      - name: Check that the licenses in the programs are those of their modules
+        run: go generate ./... && git diff --exit-code
 
   # What the release workflow does, with a key in the place of Sigstore.
   release:

@@ -3,6 +3,7 @@
   "summary": "An example of a plugin",
   "commands": [
     { "name": "say", "summary": "Say hello to a name" },
-    { "name": "host", "summary": "Show what ribotic tells a plugin" }
+    { "name": "host", "summary": "Show what ribotic tells a plugin" },
+    { "name": "licenses", "summary": "Print the licenses of what is in the program" }
   ]
 }

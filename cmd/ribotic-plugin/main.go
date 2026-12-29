@@ -31,6 +31,9 @@ Commands:
   verify --key FILE.pub [DIR]   check the signature and every program in DIR
   verify --repository R [DIR]   the same, for a release of the GitHub repository R
        [--signer WORKFLOW]      the reusable workflow that signed it
+  licenses [--out FILE] PACKAGE
+                                collect the licenses of all that is in a Go program;
+                                without PACKAGE, print those of ribotic-plugin
 
 DIR is dist by default. It holds ribotic-NAME-OS-ARCH for each platform, with .exe for
 windows.
@@ -61,6 +64,12 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	signer := fs.String("signer", sigstore.SDKSigner, "")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
+	}
+	if args[0] == "licenses" {
+		if fs.NArg() > 1 {
+			return errors.New("licenses takes one Go package, and flags come before it")
+		}
+		return licenses(ctx, fs.Arg(0), *file, out)
 	}
 	dir := "dist"
 	switch fs.NArg() {

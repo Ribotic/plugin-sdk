@@ -3,9 +3,16 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 )
+
+// A plugin is one file, so it carries the licenses of what is in it.
+//
+//go:generate go run ../../cmd/ribotic-plugin licenses --out licenses.txt .
+//go:embed licenses.txt
+var licenses string
 
 func main() {
 	args := os.Args[1:]
@@ -18,8 +25,10 @@ func main() {
 		fmt.Printf("hello %s\n", name)
 	case len(args) == 1 && args[0] == "host":
 		fmt.Printf("protocol %s, ribotic %s\n", os.Getenv("RIBOTIC_PROTOCOL"), os.Getenv("RIBOTIC_VERSION"))
+	case len(args) == 1 && args[0] == "licenses":
+		fmt.Print(licenses)
 	default:
-		fmt.Fprintln(os.Stderr, "usage: ribotic hello say [NAME] | host")
+		fmt.Fprintln(os.Stderr, "usage: ribotic hello say [NAME] | host | licenses")
 		os.Exit(2)
 	}
 }
