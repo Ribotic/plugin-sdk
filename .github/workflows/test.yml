@@ -71,5 +71,8 @@ jobs:
         run: |
           mkdir programs
           for arch in amd64 arm64; do cp "dist/ribotic-hello-linux-$arch" "programs/ribotic-linux-$arch"; done
-          sh image/build.sh programs --platform linux/amd64 --load --tag test
-          test "$(docker run --rm --read-only --cap-drop ALL test say World)" = "hello World"
+          for variant in cli cli-dev; do
+            sh image/build.sh "$variant" programs --platform linux/amd64 --load --tag "test:$variant"
+            docker run --rm --read-only --cap-drop ALL --entrypoint /usr/local/bin/ribotic "test:$variant" say World | grep -x "hello World"
+          done
+          for tool in buildkit sbom binfmt trivy; do sh image/tool.sh "$tool"; done

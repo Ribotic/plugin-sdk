@@ -1,4 +1,5 @@
-# Publishes the container image of ribotic, after release.yml published the release.
+# Publishes a container image of ribotic, after release.yml published the release: cli,
+# or cli-dev with a shell and tools for development.
 #
 # The image holds the programs of that release: this workflow downloads them and checks
 # them as ribotic does. It runs no code of its caller.
@@ -11,12 +12,13 @@ on:
         description: The name of the image, such as ghcr.io/ribotic/cli.
         type: string
         required: true
+      variant:
+        description: The recipe, cli or cli-dev.
+        type: string
+        default: cli
 
 permissions: {}
 
-env:
-  BUILDKIT: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-  SBOM: docker/buildkit-syft-scanner:stable-1@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
 
 jobs:
   image:
@@ -53,22 +55,29 @@ jobs:
       - name: Build and push, without a tag
         id: push
         env:
-          TITLE: org.opencontainers.image.title=ribotic
-          DESCRIPTION: org.opencontainers.image.description=The command line of Ribotic, a small host for signed plugins
+          TITLE: org.opencontainers.image.title=${{ inputs.variant }}
+          VARIANT: ${{ inputs.variant }}
           SOURCE: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           REVISION: org.opencontainers.image.revision=${{ github.sha }}
           LICENSES: org.opencontainers.image.licenses=Apache-2.0
         run: |
           echo "$GH_TOKEN" | docker login "${IMAGE%%/*}" --username "$GITHUB_ACTOR" --password-stdin
-          docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT"
+          case "$VARIANT" in
+            cli) description="The command line of Ribotic, a small host for signed plugins" ;;
+            cli-dev)
+              description="The command line of Ribotic for development, with a shell, git and the Docker client"
+              docker run --privileged --rm "$(sh sdk/image/tool.sh binfmt)" --install arm64 ;;
+            *) echo "there is no variant $VARIANT"; exit 1 ;;
+          esac
+          docker buildx create --use --driver docker-container --driver-opt "image=$(sh sdk/image/tool.sh buildkit)"
           flags=()
-          for about in "$TITLE" "$DESCRIPTION" "$SOURCE" "$REVISION" "$LICENSES" "org.opencontainers.image.version=${GITHUB_REF_NAME#v}"; do
+          for about in "$TITLE" "org.opencontainers.image.description=$description" "$SOURCE" "$REVISION" "$LICENSES" "org.opencontainers.image.version=${GITHUB_REF_NAME#v}"; do
             flags+=(--label "$about" --annotation "index:$about")
           done
           SOURCE_DATE_EPOCH="$(jq -r '.commit.committer.date | fromdate' <(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA"))"
           export SOURCE_DATE_EPOCH
-          sh sdk/image/build.sh dist --platform linux/amd64,linux/arm64 "${flags[@]}" \
-            --provenance=false --attest "type=sbom,generator=$SBOM" --metadata-file "$RUNNER_TEMP/image.json" \
+          sh sdk/image/build.sh "$VARIANT" dist --no-cache --platform linux/amd64,linux/arm64 "${flags[@]}" \
+            --provenance=false --attest "type=sbom,generator=$(sh sdk/image/tool.sh sbom)" --metadata-file "$RUNNER_TEMP/image.json" \
             --output "type=image,name=$IMAGE,push=true,push-by-digest=true,name-canonical=true,rewrite-timestamp=true"
           echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
       - name: Sign
