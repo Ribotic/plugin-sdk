@@ -72,7 +72,7 @@ var (
 )
 
 // ErrNewer is the error for a manifest that only a newer ribotic understands.
-var ErrNewer = errors.New("this needs a newer ribotic: run 'ribotic update'")
+var ErrNewer = errors.New("this needs a newer ribotic")
 
 // Parse reads a manifest and checks it. It takes no unknown member: a member that
 // this release does not know may be one that it must obey.

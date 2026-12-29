@@ -10,7 +10,8 @@ RUN apk upgrade --no-cache \
  && adduser -D -u 65532 -s /bin/bash nonroot \
  && install -d -m 0777 /ribotic \
  && install -d -o 65532 -g 65532 /work
-ENV RIBOTIC_HOME=/ribotic
+# RIBOTIC_IMAGE tells ribotic where it runs: it cannot update itself here.
+ENV RIBOTIC_HOME=/ribotic RIBOTIC_IMAGE=cli-dev
 
 COPY --chmod=0755 ${TARGETPLATFORM}/ribotic ${TARGETPLATFORM}/ribotic-plugin /usr/local/bin/
 

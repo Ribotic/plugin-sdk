@@ -8,7 +8,9 @@ ARG TARGETPLATFORM
 # any --user. ribotic checks the signature of a plugin at each start. It is a tar because
 # older versions of BuildKit do not set the mode of a directory that they copy.
 ADD home.tar /
-ENV RIBOTIC_HOME=/ribotic
+# RIBOTIC_IMAGE tells ribotic where it runs: it cannot update itself here, and accepts no
+# keys of users unless RIBOTIC_ALLOW_TRUST is 1.
+ENV RIBOTIC_HOME=/ribotic RIBOTIC_IMAGE=cli
 
 COPY --chmod=0755 ${TARGETPLATFORM}/ribotic /usr/local/bin/ribotic
 
