@@ -1,0 +1,4 @@
+/dist/
+*.key
+*.exe
+.claude/settings.local.json

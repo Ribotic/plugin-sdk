@@ -1,0 +1,118 @@
+# Builds, signs and publishes the release of a ribotic plugin, from a tag vX.Y.Z.
+#
+# Call it from the repository of the plugin, by the tag of a release of this repository:
+#
+#   jobs:
+#     release:
+#       permissions: {contents: write, id-token: write, attestations: write}
+#       uses: ribotic/plugin-sdk/.github/workflows/release.yml@v0.1.0
+#       with: {build: sh build.sh}
+#
+# The job that runs the code of the plugin cannot sign, and the job that signs runs no
+# code of the plugin.
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      build:
+        description: The command that writes dist/ribotic-NAME-OS-ARCH for each platform. It gets the version in $VERSION.
+        type: string
+        required: true
+      plugin:
+        description: The file that describes the plugin.
+        type: string
+        default: plugin.json
+      go-version-file:
+        description: The file with the version of Go, or empty for a build without Go.
+        type: string
+        default: go.mod
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: inputs.go-version-file != ''
+        with:
+          go-version-file: ${{ inputs.go-version-file }}
+          cache: false # a cache is a way into a release
+      - name: Build
+        env:
+          BUILD: ${{ inputs.build }}
+          TAG: ${{ github.ref }}
+        run: |
+          case "$TAG" in
+            refs/tags/v*) export VERSION="${TAG#refs/tags/v}" ;;
+            *) echo "a release starts from a tag vX.Y.Z, not from $TAG"; exit 1 ;;
+          esac
+          bash -euo pipefail -c "$BUILD"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the release
+      id-token: write # the identity that Sigstore signs for
+      attestations: write
+    steps:
+      - name: Get the description of the plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugin
+          persist-credentials: false
+      - name: Get the source of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: sdk
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sdk/go.mod
+          cache: false
+      - run: go build -trimpath -o "$RUNNER_TEMP/ribotic-plugin" ./cmd/ribotic-plugin
+        working-directory: sdk
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Write the manifest
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+        run: '"$RUNNER_TEMP/ribotic-plugin" pack --version "${GITHUB_REF#refs/tags/v}" --plugin "plugin/$PLUGIN" dist'
+      - name: Sign
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Check the release as ribotic does
+        env:
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+          WORKFLOW: ${{ job.workflow_repository }}/${{ job.workflow_file_path }}
+        run: |
+          cp "$BUNDLE" dist/manifest.json.sigstore.json
+          "$RUNNER_TEMP/ribotic-plugin" verify --repository "$GITHUB_REPOSITORY" --signer "$WORKFLOW" dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${flags[@]}"
